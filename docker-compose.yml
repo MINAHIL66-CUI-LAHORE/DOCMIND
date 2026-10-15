@@ -1,0 +1,34 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.4        # the vector database
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped             # no published port: only DocMind can reach it
+
+  docmind:
+    build: .
+    depends_on:
+      - qdrant
+    ports:
+      - "8000:8000"
+      - "8501:8501"
+    env_file:
+      - path: .env
+        required: false        # the stack still starts (search-only mode) if .env is missing
+    environment:
+      DOCMIND_DATA_DIR: /app/data              # the SQLite file lives here
+      QDRANT_URL: http://qdrant:6333           # vectors live in the qdrant service
+      FASTEMBED_CACHE_PATH: /app/data/models   # embedding model is downloaded once, then kept
+    volumes:
+      - docmind-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  docmind-data:
+  qdrant-data:
